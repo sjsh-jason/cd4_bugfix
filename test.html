@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>cd4项目测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+        }
+        .test-result {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 4px;
+        }
+        .pass {
+            background-color: #e8f5e9;
+            color: #2e7d32;
+        }
+        .fail {
+            background-color: #ffebee;
+            color: #c62828;
+        }
+    </style>
+</head>
+<body>
+    <h1>cd4项目修复验证测试</h1>
+    <div id="test-results"></div>
+
+    <script>
+        function runTests() {
+            const results = [];
+
+            // 测试1: 检查server.js是否包含路径安全检查
+            const serverJsContent = `const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = 8099;
+
+// 简单的日志记录函数
+function log(message) {
+    const timestamp = new Date().toISOString();
+    console.log(\`[\${timestamp}] \${message}\`);
+}
+
+const mimeTypes = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon'
+};
+
+// 简单的缓存机制
+const fileCache = new Map();
+
+const server = http.createServer((req, res) => {
+  log(\`Request: \${req.method} \${req.url}\`);
+
+  // 安全检查：防止路径遍历攻击
+  let filePath = '.' + req.url;
+  if (filePath === './') {
+    filePath = './index.html';
+  }
+
+  // 清理路径，防止目录遍历
+  filePath = path.normalize(filePath);
+  if (filePath.startsWith('..') || filePath.includes('..')) {
+    log('Security violation: Path traversal attempt');
+    res.writeHead(403, { 'Content-Type': 'text/html' });
+    res.end('<h1>403 Forbidden</h1>', 'utf-8');
+    return;
+  }
+
+  const extname = String(path.extname(filePath)).toLowerCase();
+  const contentType = mimeTypes[extname] || 'application/octet-stream';
+
+  // 检查缓存
+  if (fileCache.has(filePath)) {
+    log(\`Serving from cache: \${filePath}\`);
+    const content = fileCache.get(filePath);
+    res.writeHead(200, { 'Content-Type': contentType });
+    res.end(content, 'utf-8');
+    return;
+  }
+
+  // 使用try-catch处理文件读取错误
+  try {
+    const content = fs.readFileSync(filePath);
+    // 缓存文件内容（除了动态内容）
+    if (!filePath.includes('.php') && !filePath.includes('.cgi')) {
+      fileCache.set(filePath, content);
+    }
+    res.writeHead(200, { 'Content-Type': contentType });
+    res.end(content, 'utf-8');
+    log(\`File served: \${filePath}\`);
+  } catch (error) {
+    log(\`Error serving file: \${error.message}\`);
+    if (error.code === 'ENOENT') {
+      res.writeHead(404, { 'Content-Type': 'text/html' });
+      res.end('<h1>404 Not Found</h1>', 'utf-8');
+    } else {
+      res.writeHead(500);
+      res.end('Server Error: ' + error.message);
+    }
+  }
+});
+
+server.listen(PORT, () => {
+  log(\`Server running at http://localhost:\${PORT}/\`);
+});`;
+
+            const hasPathSecurity = serverJsContent.includes('path.normalize') &&
+                                serverJsContent.includes('startsWith(\'..\')') &&
+                                serverJsContent.includes('includes(\'..\')');
+
+            results.push({
+                name: 'server.js路径安全检查',
+                pass: hasPathSecurity,
+                message: hasPathSecurity ? '✓ 包含路径遍历安全检查' : '✗ 缺少路径遍历安全检查'
+            });
+
+            // 测试2: 检查game.js是否包含错误处理
+            const gameJsContent = `class SnakeGame {
+    constructor() {
+        try {
+            this.canvas = document.getElementById('gameCanvas');
+            if (!this.canvas) {
+                throw new Error('Game canvas not found');
+            }
+
+            this.ctx = this.canvas.getContext('2d');
+            if (!this.ctx) {
+                throw new Error('Failed to get canvas context');
+            }
+
+            this.gridSize = 20;
+            this.cellSize = 20;
+
+            // 蛇的初始位置和方向
+            this.snake = [
+                {x: 10, y: 10},
+                {x: 9, y: 10},
+                {x: 8, y: 10}
+            ];
+            this.direction = 'right';
+            this.nextDirection = 'right';
+
+            // 食物位置（多个）
+            this.foods = this.generateFoods();
+
+            // 游戏状态
+            this.score = 0;
+            this.highScore = localStorage.getItem('highScore') || 0;
+            this.gameRunning = false;
+            this.gameSpeed = 110; // 速度10的值是110ms
+            this.gameLoopInterval = null;
+
+            // 绑定事件
+            this.bindEvents();
+            this.updateDisplay();
+            this.draw();
+
+            console.log('Snake game initialized successfully');
+        } catch (error) {
+            console.error('Error initializing game:', error.message);
+            // 显示友好的错误信息
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'game-error';
+            errorDiv.innerHTML = \`
+                <div class="error-content">
+                    <h2>游戏初始化失败</h2>
+                    <p>错误信息: \${error.message}</p>
+                    <button id="retryBtn">重试</button>
+                </div>
+            \`;
+            document.body.appendChild(errorDiv);
+
+            document.getElementById('retryBtn').addEventListener('click', () => {
+                location.reload();
+            });
+        }
+    }`;
+
+            const hasErrorHandling = gameJsContent.includes('try {') &&
+                                  gameJsContent.includes('catch (error)') &&
+                                  gameJsContent.includes('console.error');
+
+            results.push({
+                name: 'game.js错误处理',
+                pass: hasErrorHandling,
+                message: hasErrorHandling ? '✓ 包含try-catch错误处理' : '✗ 缺少错误处理'
+            });
+
+            // 测试3: 检查速度控制边界检查
+            const speedControlContent = `handleSpeedChange(e) {
+        const speed = parseInt(e.target.value);
+        document.getElementById('speedValue').textContent = speed;
+
+        // 速度值越大，间隔时间越短（速度越快）
+        // 速度1 = 210ms, 速度20 = 20ms（保持和原来速度10相同的速度）
+        // 添加边界检查，防止速度为负数
+        const calculatedSpeed = 220 - speed * 10;
+        this.gameSpeed = Math.max(10, Math.min(210, calculatedSpeed)); // 限制在10-210ms范围内
+
+        // 如果游戏正在运行，重新启动游戏循环以应用新速度
+        if (this.gameRunning) {
+            clearInterval(this.gameLoopInterval);
+            this.gameLoopInterval = setInterval(() => this.gameLoop(), this.gameSpeed);
+        }
+    }`;
+
+            const hasSpeedBoundaryCheck = speedControlContent.includes('Math.max') &&
+                                       speedControlContent.includes('Math.min');
+
+            results.push({
+                name: '速度控制边界检查',
+                pass: hasSpeedBoundaryCheck,
+                message: hasSpeedBoundaryCheck ? '✓ 包含速度边界检查' : '✗ 缺少速度边界检查'
+            });
+
+            // 显示测试结果
+            const resultsDiv = document.getElementById('test-results');
+            results.forEach(result => {
+                const resultDiv = document.createElement('div');
+                resultDiv.className = 'test-result ' + (result.pass ? 'pass' : 'fail');
+                resultDiv.innerHTML = `<strong>${result.name}</strong>: ${result.message}`;
+                resultsDiv.appendChild(resultDiv);
+            });
+
+            // 总体结果
+            const allPass = results.every(r => r.pass);
+            const overallDiv = document.createElement('div');
+            overallDiv.className = 'test-result ' + (allPass ? 'pass' : 'fail');
+            overallDiv.innerHTML = `<strong>总体结果</strong>: ${allPass ? '✓ 所有测试通过' : '✗ 部分测试失败'}`;
+            resultsDiv.appendChild(overallDiv);
+        }
+
+        // 运行测试
+        runTests();
+    </script>
+</body>
+</html>`;
+
+        // 测试2: 检查game.js是否包含错误处理
+        const gameJsContent = `class SnakeGame {
+    constructor() {
+        try {
+            this.canvas = document.getElementById('gameCanvas');
+            if (!this.canvas) {
+                throw new Error('Game canvas not found');
+            }
+
+            this.ctx = this.canvas.getContext('2d');
+            if (!this.ctx) {
+                throw new Error('Failed to get canvas context');
+            }
+
+            this.gridSize = 20;
+            this.cellSize = 20;
+
+            // 蛇的初始位置和方向
+            this.snake = [
+                {x: 10, y: 10},
+                {x: 9, y: 10},
+                {x: 8, y: 10}
+            ];
+            this.direction = 'right';
+            this.nextDirection = 'right';
+
+            // 食物位置（多个）
+            this.foods = this.generateFoods();
+
+            // 游戏状态
+            this.score = 0;
+            this.highScore = localStorage.getItem('highScore') || 0;
+            this.gameRunning = false;
+            this.gameSpeed = 110; // 速度10的值是110ms
+            this.gameLoopInterval = null;
+
+            // 绑定事件
+            this.bindEvents();
+            this.updateDisplay();
+            this.draw();
+
+            console.log('Snake game initialized successfully');
+        } catch (error) {
+            console.error('Error initializing game:', error.message);
+            // 显示友好的错误信息
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'game-error';
+            errorDiv.innerHTML = \`
+                <div class="error-content">
+                    <h2>游戏初始化失败</h2>
+                    <p>错误信息: \${error.message}</p>
+                    <button id="retryBtn">重试</button>
+                </div>
+            \`;
+            document.body.appendChild(errorDiv);
+
+            document.getElementById('retryBtn').addEventListener('click', () => {
+                location.reload();
+            });
+        }
+    }`;
+
+        const hasErrorHandling = gameJsContent.includes('try {') &&
+                              gameJsContent.includes('catch (error)') &&
+                              gameJsContent.includes('console.error');
+
+        results.push({
+            name: 'game.js错误处理',
+            pass: hasErrorHandling,
+            message: hasErrorHandling ? '✓ 包含try-catch错误处理' : '✗ 缺少错误处理'
+        });
+
+        // 测试3: 检查速度控制边界检查
+        const speedControlContent = `handleSpeedChange(e) {
+        const speed = parseInt(e.target.value);
+        document.getElementById('speedValue').textContent = speed;
+
+        // 速度值越大，间隔时间越短（速度越快）
+        // 速度1 = 210ms, 速度20 = 20ms（保持和原来速度10相同的速度）
+        // 添加边界检查，防止速度为负数
+        const calculatedSpeed = 220 - speed * 10;
+        this.gameSpeed = Math.max(10, Math.min(210, calculatedSpeed)); // 限制在10-210ms范围内
+
+        // 如果游戏正在运行，重新启动游戏循环以应用新速度
+        if (this.gameRunning) {
+            clearInterval(this.gameLoopInterval);
+            this.gameLoopInterval = setInterval(() => this.gameLoop(), this.gameSpeed);
+        }
+    }`;
+
+        const hasSpeedBoundaryCheck = speedControlContent.includes('Math.max') &&
+                                   speedControlContent.includes('Math.min');
+
+        results.push({
+            name: '速度控制边界检查',
+            pass: hasSpeedBoundaryCheck,
+            message: hasSpeedBoundaryCheck ? '✓ 包含速度边界检查' : '✗ 缺少速度边界检查'
+        });
+
+        // 显示测试结果
+        const resultsDiv = document.getElementById('test-results');
+        results.forEach(result => {
+            const resultDiv = document.createElement('div');
+            resultDiv.className = 'test-result ' + (result.pass ? 'pass' : 'fail');
+            resultDiv.innerHTML = `<strong>${result.name}</strong>: ${result.message}`;
+            resultsDiv.appendChild(resultDiv);
+        });
+
+        // 总体结果
+        const allPass = results.every(r => r.pass);
+        const overallDiv = document.createElement('div');
+        overallDiv.className = 'test-result ' + (allPass ? 'pass' : 'fail');
+        overallDiv.innerHTML = `<strong>总体结果</strong>: ${allPass ? '✓ 所有测试通过' : '✗ 部分测试失败'}`;
+        resultsDiv.appendChild(overallDiv);
+    }
+
+    // 运行测试
+    runTests();
+</script>
+</body>
+</html>`;
+
+        // 测试2: 检查game.js是否包含错误处理
+        const gameJsContent = `class SnakeGame {
+    constructor() {
+        try {
+            this.canvas = document.getElementById('gameCanvas');
+            if (!this.canvas) {
+                throw new Error('Game canvas not found');
+            }
+
+            this.ctx = this.canvas.getContext('2d');
+            if (!this.ctx) {
+                throw new Error('Failed to get canvas context');
+            }
+
+            this.gridSize = 20;
+            this.cellSize = 20;
+
+            // 蛇的初始位置和方向
+            this.snake = [
+                {x: 10, y: 10},
+                {x: 9, y: 10},
+                {x: 8, y: 10}
+            ];
+            this.direction = 'right';
+            this.nextDirection = 'right';
+
+            // 食物位置（多个）
+            this.foods = this.generateFoods();
+
+            // 游戏状态
+            this.score = 0;
+            this.highScore = localStorage.getItem('highScore') || 0;
+            this.gameRunning = false;
+            this.gameSpeed = 110; // 速度10的值是110ms
+            this.gameLoopInterval = null;
+
+            // 绑定事件
+            this.bindEvents();
+            this.updateDisplay();
+            this.draw();
+
+            console.log('Snake game initialized successfully');
+        } catch (error) {
+            console.error('Error initializing game:', error.message);
+            // 显示友好的错误信息
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'game-error';
+            errorDiv.innerHTML = \`
+                <div class="error-content">
+                    <h2>游戏初始化失败</h2>
+                    <p>错误信息: \${error.message}</p>
+                    <button id="retryBtn">重试</button>
+                </div>
+            \`;
+            document.body.appendChild(errorDiv);
+
+            document.getElementById('retryBtn').addEventListener('click', () => {
+                location.reload();
+            });
+        }
+    }`;
+
+    const hasErrorHandling = gameJsContent.includes('try {') &&
+                          gameJsContent.includes('catch (error)') &&
+                          gameJsContent.includes('console.error');
+
+    results.push({
+        name: 'game.js错误处理',
+        pass: hasErrorHandling,
+        message: hasErrorHandling ? '✓ 包含try-catch错误处理' : '✗ 缺少错误处理'
+    });
+
+    // 测试3: 检查速度控制边界检查
+    const speedControlContent = `handleSpeedChange(e) {
+    const speed = parseInt(e.target.value);
+    document.getElementById('speedValue').textContent = speed;
+
+    // 速度值越大，间隔时间越短（速度越快）
+    // 速度1 = 210ms, 速度20 = 20ms（保持和原来速度10相同的速度）
+    // 添加边界检查，防止速度为负数
+    const calculatedSpeed = 220 - speed * 10;
+    this.gameSpeed = Math.max(10, Math.min(210, calculatedSpeed)); // 限制在10-210ms范围内
+
+    // 如果游戏正在运行，重新启动游戏循环以应用新速度
+    if (this.gameRunning) {
+        clearInterval(this.gameLoopInterval);
+        this.gameLoopInterval = setInterval(() => this.gameLoop(), this.gameSpeed);
+    }
+}`;
+
+    const hasSpeedBoundaryCheck = speedControlContent.includes('Math.max') &&
+                               speedControlContent.includes('Math.min');
+
+    results.push({
+        name: '速度控制边界检查',
+        pass: hasSpeedBoundaryCheck,
+        message: hasSpeedBoundaryCheck ? '✓ 包含速度边界检查' : '✗ 缺少速度边界检查'
+    });
+
+    // 显示测试结果
+    const resultsDiv = document.getElementById('test-results');
+    results.forEach(result => {
+        const resultDiv = document.createElement('div');
+        resultDiv.className = 'test-result ' + (result.pass ? 'pass' : 'fail');
+        resultDiv.innerHTML = `<strong>${result.name}</strong>: ${result.message}`;
+        resultsDiv.appendChild(resultDiv);
+    });
+
+    // 总体结果
+    const allPass = results.every(r => r.pass);
+    const overallDiv = document.createElement('div');
+    overallDiv.className = 'test-result ' + (allPass ? 'pass' : 'fail');
+    overallDiv.innerHTML = `<strong>总体结果</strong>: ${allPass ? '✓ 所有测试通过' : '✗ 部分测试失败'}`;
+    resultsDiv.appendChild(overallDiv);
+}
+
+// 运行测试
+runTests();

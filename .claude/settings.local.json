@@ -1,0 +1,11 @@
+{
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "paypal"
+  ],
+  "permissions": {
+    "allow": [
+      "Bash(claude mcp:*)"
+    ]
+  }
+}

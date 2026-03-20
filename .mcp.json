@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    
+    "http": {
+      "type": "stdio",
+      "command": "sentry-project",
+      "args": [
+        "https://mcp.sentry.dev/mcp"
+      ],
+      "env": {}
+    }
+  }
+}
